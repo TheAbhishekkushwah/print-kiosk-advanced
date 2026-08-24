@@ -10,6 +10,7 @@ const pdfParse = require('pdf-parse');
 const ptp = require('pdf-to-printer');
 const { exec } = require('child_process');
 const sharp = require('sharp');
+require('dotenv').config();
 
 const app = express();
 
@@ -307,8 +308,12 @@ app.get('/api/admin/stats', (req, res) => {
   );
 });
 
-// ==================== START SERVER ====================
+// ==================== STATIC PAGES ====================
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
 
+// ==================== START SERVER ====================
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🖨️  Print Kiosk Server running on http://localhost:${PORT}`);
