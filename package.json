@@ -1,0 +1,21 @@
+{
+  "name": "print-kiosk-advanced",
+  "version": "2.0.0",
+  "description": "Advanced Open Source Print-on-Demand Kiosk (selective pages, filters, crop, zero-fee UPI)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "dev": "nodemon server.js" },
+  "keywords": ["print", "kiosk", "pdf", "filters", "crop", "upi"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "cors": "^2.8.5",
+    "sqlite3": "^5.1.6",
+    "uuid": "^9.0.0",
+    "qrcode": "^1.5.3",
+    "pdf-parse": "^1.1.1",
+    "pdf-to-printer": "^2.3.1",
+    "sharp": "^0.32.6"
+  }
+}

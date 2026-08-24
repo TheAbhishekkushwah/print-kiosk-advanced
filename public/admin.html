@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🖨️ Kiosk Admin</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; }
+    .wrap { max-width: 1000px; margin: 0 auto; }
+    h1 { color: #818cf8; }
+    .stats { display: flex; gap: 16px; margin: 16px 0; }
+    .card { background: #1e293b; padding: 16px 24px; border-radius: 12px; flex: 1; }
+    .card .big { font-size: 28px; font-weight: 700; color: #34d399; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; background: #1e293b; border-radius: 12px; overflow: hidden; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #334155; font-size: 14px; }
+    th { background: #334155; color: #cbd5e1; }
+    button { background: #6366f1; color: #fff; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+    button:hover { background: #4f46e5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🖨️ Print Kiosk — Admin</h1>
+    <div class="stats">
+      <div class="card">Today's Orders<div class="big" id="sTotal">0</div></div>
+      <div class="card">Today's Earnings<div class="big" id="sEarn">₹0</div></div>
+    </div>
+    <table>
+      <thead><tr><th>Order</th><th>File</th><th>Pages</th><th>₹</th><th>Paid</th><th>Print</th><th>Action</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <script>
+    async function load() {
+      try {
+        const s = await (await fetch('/api/admin/stats')).json();
+        document.getElementById('sTotal').innerText = s.total ?? 0;
+        document.getElementById('sEarn').innerText = '₹' + (s.earnings ?? 0);
+      } catch (e) {}
+      try {
+        const orders = await (await fetch('/api/admin/orders')).json();
+        const tb = document.getElementById('rows'); tb.innerHTML = '';
+        orders.forEach(o => {
+          const tr = document.createElement('tr');
+          const pages = JSON.parse(o.selected_pages || '[]').length || o.selected_page_count || 0;
+          tr.innerHTML = `<td>${o.id}</td><td>${o.filename}</td><td>${pages}</td><td>${o.cost}</td><td>${o.payment_status}</td><td>${o.print_status}</td><td><button onclick="prt('${o.id}')">🖨️</button></td>`;
+          tb.appendChild(tr);
+        });
+      } catch (e) {}
+    }
+    async function prt(id) {
+      const r = await fetch('/api/order/confirm-print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: id }) });
+      alert((await r.json()).success ? 'Sent to printer' : 'Failed'); load();
+    }
+    load(); setInterval(load, 4000);
+  </script>
+</body>
+</html>

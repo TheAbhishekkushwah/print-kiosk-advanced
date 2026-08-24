@@ -1,0 +1,6 @@
+node_modules/
+uploads/
+previews/
+data/
+.env
+.DS_Store
