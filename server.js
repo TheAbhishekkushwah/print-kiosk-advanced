@@ -6,64 +6,52 @@ const { v4: uuidv4 } = require('uuid');
 const path = require('path');
 const fs = require('fs');
 const QRCode = require('qrcode');
-const pdfParse = require('pdf-parse');
+const { PDFDocument } = require('pdf-lib');
 const ptp = require('pdf-to-printer');
 const { exec } = require('child_process');
-const sharp = require('sharp');
 require('dotenv').config();
 
 const app = express();
-
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '100mb' }));
+app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 app.use(express.static('public'));
 
-// Configuration
 const config = {
   UPLOAD_DIR: './uploads',
-  PREVIEW_DIR: './previews',
-  DATABASE: './data/orders.db',
+  DATA_DIR: './data',
   PORT: process.env.PORT || 3000,
   UPI_ID: process.env.UPI_ID || 'shopowner@upi',
   SHOP_NAME: process.env.SHOP_NAME || 'SelfPrint Kiosk',
-  BW_PRICE: parseFloat(process.env.BW_PRICE || '2'),
-  COLOR_PRICE: parseFloat(process.env.COLOR_PRICE || '5'),
-  ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'admin123'
+  BW_PRICE: parseFloat(process.env.BW_PRICE || '2.0'),
+  COLOR_PRICE: parseFloat(process.env.COLOR_PRICE || '10.0')
 };
 
-// Create directories
-[config.UPLOAD_DIR, config.PREVIEW_DIR, './data', './public'].forEach(dir => {
+[config.UPLOAD_DIR, config.DATA_DIR, './public'].forEach(dir => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
 
-// Database Setup
-const db = new sqlite3.Database(config.DATABASE);
+const db = new sqlite3.Database(path.join(config.DATA_DIR, 'orders.db'));
 
 db.serialize(() => {
   db.run(`
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
-      filename TEXT,
       filepath TEXT,
-      original_pages INTEGER,
-      selected_pages TEXT,
-      selected_page_count INTEGER,
+      pages_count INTEGER,
       color BOOLEAN,
       cost REAL,
-      filters TEXT,
-      crop_data TEXT,
       payment_status TEXT DEFAULT 'PENDING',
       print_status TEXT DEFAULT 'WAITING',
       created_at DATETIME
     )
   `);
-
   db.run(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`);
   db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('bw_price', ?)`, [config.BW_PRICE]);
   db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('color_price', ?)`, [config.COLOR_PRICE]);
+  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('upi_id', ?)`, [config.UPI_ID]);
 });
 
-// File Upload Configuration
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, config.UPLOAD_DIR),
   filename: (req, file, cb) => cb(null, `${uuidv4()}${path.extname(file.originalname)}`)
@@ -71,186 +59,126 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 50 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (['.pdf', '.jpg', '.jpeg', '.png'].includes(ext)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Sirf PDF ya Image files supported hain.'));
-    }
-  }
+  limits: { fileSize: 100 * 1024 * 1024 } // 100MB
 });
 
-// ==================== CUSTOMER ROUTES ====================
-
-// Upload & Preview
-app.post('/api/preview', upload.single('file'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Koi file select nahi ki gayi.' });
-
+// Upload multiple files & compile into a temporary workfile
+app.post('/api/upload-multi', upload.array('files', 20), async (req, res) => {
   try {
-    const ext = path.extname(req.file.originalname).toLowerCase();
-    let totalPages = 1;
-    const orderId = uuidv4().substring(0, 8).toUpperCase();
-
-    if (ext === '.pdf') {
-      const dataBuffer = fs.readFileSync(req.file.path);
-      const pdfData = await pdfParse(dataBuffer);
-      totalPages = pdfData.numpages || 1;
+    if (!req.files || req.files.length === 0) {
+      return res.status(400).json({ error: 'Koi file upload nahi ki gayi.' });
     }
 
-    const previewDir = path.join(config.PREVIEW_DIR, orderId);
-    if (!fs.existsSync(previewDir)) fs.mkdirSync(previewDir, { recursive: true });
+    const mergedPdf = await PDFDocument.create();
 
-    let previewImages = [];
+    for (const file of req.files) {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const fileBytes = fs.readFileSync(file.path);
 
-    if (ext === '.pdf') {
-      const previewPath = path.join(previewDir, 'preview.pdf');
-      fs.copyFileSync(req.file.path, previewPath);
-      previewImages.push(`/preview/${orderId}/preview.pdf`);
-    } else {
-      const previewPath = path.join(previewDir, `preview${ext}`);
-      fs.copyFileSync(req.file.path, previewPath);
-      previewImages.push(`/preview/${orderId}/preview${ext}`);
+      if (ext === '.pdf') {
+        const srcPdf = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+        const copiedPages = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
+        copiedPages.forEach((page) => mergedPdf.addPage(page));
+      } else if (['.jpg', '.jpeg', '.png'].includes(ext)) {
+        let embeddedImage;
+        if (ext === '.png') {
+          embeddedImage = await mergedPdf.embedPng(fileBytes);
+        } else {
+          embeddedImage = await mergedPdf.embedJpg(fileBytes);
+        }
+        const imgDims = embeddedImage.scale(1);
+        const page = mergedPdf.addPage([imgDims.width, imgDims.height]);
+        page.drawImage(embeddedImage, {
+          x: 0,
+          y: 0,
+          width: imgDims.width,
+          height: imgDims.height,
+        });
+      }
+      fs.unlinkSync(file.path); // cleanup raw fragments
     }
+
+    const finalPdfBytes = await mergedPdf.save();
+    const batchId = uuidv4().substring(0, 8).toUpperCase();
+    const sessionFilePath = path.join(config.UPLOAD_DIR, `${batchId}_merged.pdf`);
+    fs.writeFileSync(sessionFilePath, finalPdfBytes);
 
     res.json({
       success: true,
-      orderId,
-      filename: req.file.originalname,
-      filepath: req.file.path,
-      totalPages,
-      previewImages,
-      fileType: ext
+      batchId,
+      pdfUrl: `/api/download/${batchId}_merged.pdf`,
+      totalPages: mergedPdf.getPageCount()
     });
-
   } catch (err) {
-    res.status(500).json({ error: 'Preview generate karne mein error: ' + err.message });
+    res.status(500).json({ error: 'File processing error: ' + err.message });
   }
 });
 
-// Serve preview files
-app.use('/preview', express.static(config.PREVIEW_DIR));
-
-// Apply Filters
-app.post('/api/apply-filters', async (req, res) => {
-  const { orderId, filepath, filters, cropData } = req.body;
-
-  try {
-    const processDir = path.join(config.PREVIEW_DIR, orderId);
-    if (!fs.existsSync(processDir)) fs.mkdirSync(processDir, { recursive: true });
-
-    // Filters only apply to raster images; PDFs pass through unchanged.
-    const ext = path.extname(filepath).toLowerCase();
-    if (!['.jpg', '.jpeg', '.png'].includes(ext)) {
-      return res.json({ success: true, processedImage: null, note: 'Filters apply to images only' });
-    }
-
-    let imageBuffer = await fs.promises.readFile(filepath);
-    let processedImage = sharp(imageBuffer);
-
-    if (filters) {
-      if (filters.brightness !== 0) {
-        processedImage = processedImage.modulate({
-          brightness: 1 + (filters.brightness / 100)
-        });
-      }
-      if (filters.contrast !== 0) {
-        processedImage = processedImage.linear(1 + (filters.contrast / 100), 0);
-      }
-      if (filters.sharpness !== 0) {
-        processedImage = processedImage.sharpen({
-          sigma: 1 + (Math.max(0, filters.sharpness) / 100)
-        });
-      }
-    }
-
-    if (cropData && cropData.width > 0 && cropData.height > 0) {
-      processedImage = processedImage.extract({
-        left: Math.floor(cropData.x),
-        top: Math.floor(cropData.y),
-        width: Math.floor(cropData.width),
-        height: Math.floor(cropData.height)
-      });
-    }
-
-    const processedPath = path.join(processDir, 'processed.png');
-    await processedImage.toFile(processedPath);
-
-    res.json({
-      success: true,
-      processedImage: `/preview/${orderId}/processed.png`,
-      filters,
-      cropData
-    });
-
-  } catch (err) {
-    res.status(500).json({ error: 'Filter apply karne mein error: ' + err.message });
+app.get('/api/download/:filename', (req, res) => {
+  const filePath = path.join(config.UPLOAD_DIR, req.params.filename);
+  if (fs.existsSync(filePath)) {
+    res.sendFile(path.resolve(filePath));
+  } else {
+    res.status(404).send('File nahi mili.');
   }
 });
 
-// Create Order
+// Final Order placement with extracted user-selected pages
 app.post('/api/order', async (req, res) => {
-  const { orderId: previewOrderId, filepath, color, selectedPages = [], filters = {}, cropData = {} } = req.body;
+  const { batchId, color, selectedPages } = req.body;
+
+  if (!selectedPages || selectedPages.length === 0) {
+    return res.status(400).json({ error: 'Atleast 1 page select karein!' });
+  }
 
   try {
-    const ext = path.extname(filepath).toLowerCase();
-    let totalPages = 1;
-    if (ext === '.pdf') {
-      const dataBuffer = fs.readFileSync(filepath);
-      const pdfData = await pdfParse(dataBuffer);
-      totalPages = pdfData.numpages || 1;
-    }
+    const rawPdfPath = path.join(config.UPLOAD_DIR, `${batchId}_merged.pdf`);
+    const rawPdfBytes = fs.readFileSync(rawPdfPath);
+    const srcDoc = await PDFDocument.load(rawPdfBytes);
 
-    const pagesToPrint = selectedPages.length > 0 ? selectedPages : Array.from({ length: totalPages }, (_, i) => i + 1);
-    const selectedPageCount = pagesToPrint.length;
+    const printDoc = await PDFDocument.create();
+    // 0-indexed page indexes
+    const indicesToExtract = selectedPages.map(p => p - 1);
+    const copiedPages = await printDoc.copyPages(srcDoc, indicesToExtract);
+    copiedPages.forEach((page) => printDoc.addPage(page));
 
-    const orderId = uuidv4().substring(0, 8).toUpperCase();
-    const cost = selectedPageCount * (color ? config.COLOR_PRICE : config.BW_PRICE);
+    const finalPrintBytes = await printDoc.save();
+    const finalPrintPath = path.join(config.UPLOAD_DIR, `FINAL_${batchId}.pdf`);
+    fs.writeFileSync(finalPrintPath, finalPrintBytes);
 
-    const upiString = `upi://pay?pa=${config.UPI_ID}&pn=${encodeURIComponent(config.SHOP_NAME)}&am=${cost.toFixed(2)}&cu=INR&tn=Order-${orderId}`;
-    const upiQrCode = await QRCode.toDataURL(upiString);
+    // Get live price from DB
+    db.get('SELECT value FROM settings WHERE key = ?', [color ? 'color_price' : 'bw_price'], async (err, row) => {
+      const unitPrice = parseFloat(row?.value || (color ? config.COLOR_PRICE : config.BW_PRICE));
+      const pagesCount = selectedPages.length;
+      const cost = pagesCount * unitPrice;
 
-    db.run(
-      `INSERT INTO orders (
-        id, filename, filepath, original_pages, selected_pages, selected_page_count,
-        color, cost, filters, crop_data, payment_status, print_status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'WAITING', ?)`,
-      [
-        orderId,
-        path.basename(filepath),
-        filepath,
-        totalPages,
-        JSON.stringify(pagesToPrint),
-        selectedPageCount,
-        color,
-        cost,
-        JSON.stringify(filters),
-        JSON.stringify(cropData),
-        new Date().toISOString()
-      ],
-      (dbErr) => {
-        if (dbErr) return res.status(500).json({ error: dbErr.message });
+      const upiString = `upi://pay?pa=${config.UPI_ID}&pn=${encodeURIComponent(config.SHOP_NAME)}&am=${cost.toFixed(2)}&cu=INR&tn=Print-${batchId}`;
+      const upiQrCode = await QRCode.toDataURL(upiString);
 
-        res.json({
-          success: true,
-          orderId,
-          totalPages,
-          selectedPageCount,
-          selectedPages: pagesToPrint,
-          cost,
-          upiQrCode,
-          message: `${selectedPageCount} page(s) selected for printing`
-        });
-      }
-    );
+      db.run(
+        `INSERT INTO orders (id, filepath, pages_count, color, cost, payment_status, print_status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'PENDING', 'WAITING', ?)`,
+        [batchId, finalPrintPath, pagesCount, color ? 1 : 0, cost, new Date().toISOString()],
+        (dbErr) => {
+          if (dbErr) return res.status(500).json({ error: dbErr.message });
 
+          res.json({
+            success: true,
+            orderId: batchId,
+            pagesCount,
+            cost,
+            upiQrCode,
+            upiString
+          });
+        }
+      );
+    });
   } catch (err) {
-    res.status(500).json({ error: 'Order create karne mein error: ' + err.message });
+    res.status(500).json({ error: 'Order error: ' + err.message });
   }
 });
 
-// Confirm & Print
+// Printing Engine
 function triggerPrint(orderId) {
   db.get('SELECT * FROM orders WHERE id = ?', [orderId], (err, row) => {
     if (!row || row.print_status === 'COMPLETED') return;
@@ -280,26 +208,26 @@ app.post('/api/order/confirm-print', (req, res) => {
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
       triggerPrint(orderId);
-      res.json({ success: true, message: 'Print job sent successfully!' });
+      res.json({ success: true, message: 'Print command successfully sent.' });
     }
   );
 });
 
-// ==================== ADMIN ROUTES ====================
-
-app.get('/api/admin/orders', (req, res) => {
-  db.all('SELECT * FROM orders ORDER BY created_at DESC LIMIT 100', (err, rows) => {
+app.get('/api/orders', (req, res) => {
+  db.all('SELECT * FROM orders ORDER BY created_at DESC LIMIT 50', (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(rows || []);
   });
 });
 
+// Minimal admin page (order list + earnings)
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
 app.get('/api/admin/stats', (req, res) => {
   const today = new Date().toISOString().split('T')[0];
-
   db.all(
-    `SELECT COUNT(*) as total, SUM(cost) as earnings
-     FROM orders WHERE DATE(created_at) = ? AND payment_status = 'PAID'`,
+    `SELECT COUNT(*) as total, SUM(cost) as earnings FROM orders WHERE DATE(created_at) = ? AND payment_status = 'PAID'`,
     [today],
     (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -308,17 +236,6 @@ app.get('/api/admin/stats', (req, res) => {
   );
 });
 
-// ==================== STATIC PAGES ====================
-app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+app.listen(config.PORT, () => {
+  console.log(`🚀 Unified Print Kiosk Server on http://localhost:${config.PORT}`);
 });
-
-// ==================== START SERVER ====================
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`🖨️  Print Kiosk Server running on http://localhost:${PORT}`);
-  console.log(`📱 Customer: http://localhost:${PORT}`);
-  console.log(`👨‍💼 Admin: http://localhost:${PORT}/admin`);
-});
-
-module.exports = app;

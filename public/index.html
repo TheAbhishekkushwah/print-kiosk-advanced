@@ -1,198 +1,239 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>🖨️ Print Kiosk Advanced</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
-    .container { max-width: 1000px; margin: 0 auto; background: white; border-radius: 15px; padding: 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
-    h1 { color: #333; text-align: center; margin-bottom: 30px; font-size: 2em; }
-    h2 { color: #667eea; margin-top: 20px; margin-bottom: 15px; }
-    .upload-area { border: 3px dashed #667eea; border-radius: 10px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.3s; background: #f5f7fa; margin-bottom: 20px; }
-    .upload-area:hover { border-color: #764ba2; background: #e8eef7; }
-    .upload-area input { display: none; }
-    .upload-label { font-size: 1.2em; font-weight: 600; color: #333; cursor: pointer; }
-    .page-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 10px; margin: 20px 0; max-height: 250px; overflow-y: auto; padding: 15px; background: #f5f7fa; border-radius: 10px; }
-    .page-btn { padding: 10px; border: 2px solid #ddd; border-radius: 8px; background: white; cursor: pointer; font-weight: 600; transition: all 0.2s; }
-    .page-btn:hover { border-color: #667eea; }
-    .page-btn.active { background: #667eea; color: white; border-color: #667eea; }
-    .slider-group { margin: 20px 0; padding: 15px; background: #f5f7fa; border-radius: 10px; border-left: 5px solid #667eea; }
-    .slider-group label { display: block; margin-bottom: 10px; font-weight: 600; color: #333; }
-    input[type="range"] { width: 100%; height: 8px; border-radius: 5px; background: #ddd; outline: none; -webkit-appearance: none; }
-    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #667eea; cursor: pointer; }
-    input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #667eea; cursor: pointer; border: none; }
-    .color-options { display: flex; gap: 20px; margin: 20px 0; }
-    .color-options label { display: flex; align-items: center; cursor: pointer; padding: 10px 15px; border-radius: 8px; background: #f5f7fa; transition: all 0.2s; }
-    .color-options label:hover { background: #e8eef7; }
-    .color-options input { margin-right: 10px; width: 18px; height: 18px; cursor: pointer; }
-    button { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 12px 24px; border: none; border-radius: 8px; font-size: 1em; font-weight: 600; cursor: pointer; transition: all 0.3s; margin: 10px 5px; }
-    button:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102, 126, 234, 0.6); }
-    .summary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 10px; margin: 20px 0; }
-    .summary h3 { margin-bottom: 15px; }
-    .summary p { margin: 8px 0; font-size: 1.1em; }
-    .total-cost { font-size: 1.4em; margin-top: 15px; padding-top: 15px; border-top: 2px solid rgba(255,255,255,0.3); }
-    canvas { width: 100%; height: 300px; border: 2px solid #ddd; border-radius: 8px; margin: 15px 0; background: white; }
-    .qr-code { text-align: center; padding: 20px; background: #f5f7fa; border-radius: 10px; margin: 20px 0; }
-    .qr-code img { max-width: 300px; border-radius: 10px; }
-    .hidden { display: none; }
-    .status-message { padding: 15px; border-radius: 8px; margin: 15px 0; font-weight: 600; }
-    .success { background: #d4edda; color: #155724; }
-    .error { background: #f8d7da; color: #721c24; }
-    @media (max-width: 768px) { .container { padding: 15px; } h1 { font-size: 1.5em; } .page-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); } button { width: 100%; } }
-  </style>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title>Smart Self-Print Kiosk</title>
+ <script src="https://cdn.tailwindcss.com"></script>
+ <!-- PDF.js CDN for Visual Client-Side Rendering -->
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+ <script>
+   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ </script>
 </head>
-<body>
-  <div class="container">
-    <h1>📄 Print Kiosk Advanced</h1>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-8">
+ <div class="max-w-4xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
 
-    <div id="uploadStep">
-      <h2>📂 Upload Document</h2>
-      <div class="upload-area" onclick="document.getElementById('fileInput').click()">
-        <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png">
-        <div class="upload-label">📤 Click to select PDF or Image (Max 50MB)</div>
-      </div>
-    </div>
+   <header class="text-center mb-8 border-b border-slate-800 pb-4">
+     <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-indigo-400">🖨️ Self-Print Kiosk</h1>
+     <p class="text-xs md:text-sm text-slate-400 mt-1">Directly select pages from the rendered visual thumbnails</p>
+   </header>
 
-    <div id="previewStep" class="hidden">
-      <h2>👀 Preview & Select Pages</h2>
-      <div>
-        <p>Total Pages: <strong id="totalPages">0</strong></p>
-        <button onclick="selectAllPages()">Select All</button>
-        <button onclick="clearPages()">Clear All</button>
-        <span style="margin-left: 20px; font-weight: 600;">Selected: <span id="selectedCount">0</span> pages</span>
-      </div>
-      <div class="page-grid" id="pageGrid"></div>
-      <button onclick="goToFilters()">➜ Next: Filters & Crop</button>
-    </div>
+   <!-- STEP 1: MULTI-FILE UPLOAD -->
+   <div id="uploadStep" class="space-y-4">
+     <div class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-500 rounded-2xl p-8 text-center bg-slate-800/40 cursor-pointer transition" onclick="document.getElementById('multiFileInput').click()">
+       <input type="file" id="multiFileInput" accept=".pdf,.jpg,.jpeg,.png" multiple class="hidden" onchange="handleFileSelect(this)">
+       <span class="text-5xl block mb-3">📁</span>
+       <span class="text-base font-semibold text-slate-200 block">Click here to upload Multiple Images & PDFs</span>
+       <span class="text-xs text-slate-500 mt-1 block">Supported: JPG, PNG, PDF (Up to 100MB total)</span>
+     </div>
+     <div id="fileListDisplay" class="text-xs text-slate-400 font-mono space-y-1"></div>
+     <button onclick="processUpload()" id="uploadBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3.5 rounded-xl transition shadow-lg shadow-indigo-600/20 disabled:opacity-50">
+       Load & Render Visual Previews
+     </button>
+   </div>
 
-    <div id="filtersStep" class="hidden">
-      <h2>🎨 Quality Filters</h2>
-      <div class="slider-group">
-        <label>Brightness: <span id="brightnessValue">0</span>%</label>
-        <input type="range" id="brightness" min="-100" max="100" value="0" onchange="updateFilter('brightness')">
-      </div>
-      <div class="slider-group">
-        <label>Contrast: <span id="contrastValue">0</span>%</label>
-        <input type="range" id="contrast" min="-100" max="100" value="0" onchange="updateFilter('contrast')">
-      </div>
-      <div class="slider-group">
-        <label>Sharpness: <span id="sharpnessValue">0</span>%</label>
-        <input type="range" id="sharpness" min="-100" max="100" value="0" onchange="updateFilter('sharpness')">
-      </div>
-      <h2>🔪 Crop Tool</h2>
-      <button onclick="toggleCropMode()">Enable Crop</button>
-      <canvas id="cropCanvas"></canvas>
-      <h2>🎨 Color Selection</h2>
-      <div class="color-options">
-        <label><input type="radio" name="color" value="false" checked> B&amp;W (₹<span id="bwPrice">2</span>/page)</label>
-        <label><input type="radio" name="color" value="true"> Color (₹<span id="colorPrice">5</span>/page)</label>
-      </div>
-      <button onclick="goBack()">← Back</button>
-      <button onclick="createOrder()">➜ Continue to Payment</button>
-    </div>
+   <!-- STEP 2: VISUAL PAGE SELECTION -->
+   <div id="selectionStep" class="hidden space-y-6">
+     <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-800/60 p-4 rounded-xl border border-slate-700">
+       <div>
+         <span class="text-sm text-slate-400">Selected: </span>
+         <span id="selectedCount" class="font-bold text-indigo-400 text-lg">0</span>
+         <span class="text-sm text-slate-400"> / <span id="totalRenderedPages">0</span> pages</span>
+       </div>
+       <div class="flex gap-2">
+         <button onclick="selectAll(true)" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs font-semibold rounded-lg transition">Select All</button>
+         <button onclick="selectAll(false)" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs font-semibold rounded-lg transition">Clear All</button>
+       </div>
+     </div>
 
-    <div id="paymentStep" class="hidden">
-      <h2>💳 Payment</h2>
-      <div class="summary">
-        <h3>Order Summary</h3>
-        <p><strong>Order ID:</strong> <span id="resOrderId"></span></p>
-        <p><strong>Pages to Print:</strong> <span id="resPages"></span></p>
-        <p><strong>Type:</strong> <span id="resType"></span></p>
-        <div class="total-cost"><strong>Total Cost: ₹<span id="resCost"></span></strong></div>
-      </div>
-      <div class="qr-code">
-        <h3>📱 Scan UPI QR</h3>
-        <img id="upiQr" src="" alt="UPI QR Code">
-        <p>Use Google Pay, PhonePe, or any UPI app</p>
-      </div>
-      <button onclick="confirmPayment()">✅ Confirm Payment & Print</button>
-      <button onclick="goBackToUpload()">Cancel</button>
-    </div>
-  </div>
+     <!-- VISUAL CANVAS GRID CONTAINER -->
+     <div id="thumbnailGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[60vh] overflow-y-auto p-2 bg-slate-950/60 rounded-xl border border-slate-800">
+       <!-- Rendered Canvas cards will be injected here -->
+     </div>
 
-  <script>
-    const API = ''; // relative — works on localhost AND through the Cloudflare tunnel
-    let currentOrderId = null, currentFilepath = null, currentTotalPages = 0;
-    let selectedPages = [], filters = { brightness: 0, contrast: 0, sharpness: 0 };
-    let cropMode = false, cropData = { x: 0, y: 0, width: 0, height: 0 };
+     <!-- COLOR / B&W SELECTOR -->
+     <div class="flex items-center justify-between bg-slate-800/60 p-4 rounded-xl border border-slate-700">
+       <span class="text-sm font-semibold">Print in Full Color?</span>
+       <label class="relative inline-flex items-center cursor-pointer">
+         <input type="checkbox" id="colorMode" class="sr-only peer">
+         <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+       </label>
+     </div>
 
-    document.getElementById('fileInput').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const formData = new FormData();
-      formData.append('file', file);
-      try {
-        const res = await fetch(API + '/api/preview', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (data.success) {
-          currentOrderId = data.orderId; currentFilepath = data.filepath; currentTotalPages = data.totalPages;
-          selectedPages = Array.from({ length: data.totalPages }, (_, i) => i + 1);
-          document.getElementById('uploadStep').classList.add('hidden');
-          document.getElementById('previewStep').classList.remove('hidden');
-          document.getElementById('totalPages').innerText = data.totalPages;
-          renderPageGrid();
-        } else { alert(data.error); }
-      } catch (err) { alert('Error: ' + err.message); }
-    });
+     <button onclick="submitOrder()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3.5 rounded-xl transition shadow-lg shadow-emerald-600/20">
+       Generate Dynamic UPI QR Code
+     </button>
+   </div>
 
-    function renderPageGrid() {
-      const grid = document.getElementById('pageGrid'); grid.innerHTML = '';
-      for (let i = 1; i <= currentTotalPages; i++) {
-        const btn = document.createElement('button');
-        btn.innerText = i;
-        btn.className = selectedPages.includes(i) ? 'page-btn active' : 'page-btn';
-        btn.onclick = () => togglePage(i);
-        grid.appendChild(btn);
-      }
-      updateSelectedCount();
-    }
-    function togglePage(page) {
-      selectedPages = selectedPages.includes(page) ? selectedPages.filter(p => p !== page) : [...selectedPages, page].sort((a, b) => a - b);
-      renderPageGrid();
-    }
-    function selectAllPages() { selectedPages = Array.from({ length: currentTotalPages }, (_, i) => i + 1); renderPageGrid(); }
-    function clearPages() { selectedPages = []; renderPageGrid(); }
-    function updateSelectedCount() { document.getElementById('selectedCount').innerText = selectedPages.length; }
-    function updateFilter(name) { const v = document.getElementById(name).value; filters[name] = parseInt(v); document.getElementById(name + 'Value').innerText = v; }
-    function toggleCropMode() { cropMode = !cropMode; document.getElementById('cropCanvas').style.cursor = cropMode ? 'crosshair' : 'default'; }
-    function goToFilters() { if (selectedPages.length === 0) { alert('Atleast 1 page select karo!'); return; } document.getElementById('previewStep').classList.add('hidden'); document.getElementById('filtersStep').classList.remove('hidden'); }
-    function goBack() { document.getElementById('filtersStep').classList.add('hidden'); document.getElementById('previewStep').classList.remove('hidden'); }
+   <!-- STEP 3: DYNAMIC UPI PAYMENT -->
+   <div id="paymentStep" class="hidden text-center space-y-6">
+     <div class="bg-slate-800/50 p-5 rounded-xl border border-slate-700 max-w-sm mx-auto text-left space-y-2 text-sm">
+       <div class="flex justify-between"><span class="text-slate-400">Order Token:</span><span id="resOrderId" class="font-mono font-bold text-indigo-400"></span></div>
+       <div class="flex justify-between"><span class="text-slate-400">Selected Pages:</span><span id="resPages" class="font-bold"></span></div>
+       <div class="flex justify-between text-base border-t border-slate-700 pt-2"><span class="font-semibold">Total Amount:</span><span id="resCost" class="font-bold text-emerald-400"></span></div>
+     </div>
 
-    async function createOrder() {
-      try {
-        const res = await fetch(API + '/api/order', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orderId: currentOrderId, filepath: currentFilepath, color: document.querySelector('input[name="color"]:checked').value === 'true', selectedPages, filters, cropData })
-        });
-        const data = await res.json();
-        if (data.success) {
-          document.getElementById('resOrderId').innerText = data.orderId;
-          document.getElementById('resPages').innerText = data.selectedPageCount;
-          document.getElementById('resType').innerText = data.color ? 'Color' : 'B&W';
-          document.getElementById('resCost').innerText = data.cost;
-          document.getElementById('upiQr').src = data.upiQrCode;
-          document.getElementById('filtersStep').classList.add('hidden');
-          document.getElementById('paymentStep').classList.remove('hidden');
-        } else { alert(data.error); }
-      } catch (err) { alert('Error: ' + err.message); }
-    }
+     <div class="bg-white p-4 rounded-2xl inline-block shadow-2xl">
+       <img id="upiQr" class="w-52 h-52 mx-auto" alt="UPI QR" />
+     </div>
 
-    async function confirmPayment() {
-      try {
-        const res = await fetch(API + '/api/order/confirm-print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: currentOrderId }) });
-        const data = await res.json();
-        if (data.success) { alert('✅ Payment received! Your document is printing now!'); resetForm(); }
-      } catch (err) { alert('Error: ' + err.message); }
-    }
-    function resetForm() {
-      currentOrderId = null; currentFilepath = null; selectedPages = []; filters = { brightness: 0, contrast: 0, sharpness: 0 };
-      document.getElementById('uploadStep').classList.remove('hidden');
-      document.getElementById('paymentStep').classList.add('hidden');
-      document.getElementById('fileInput').value = '';
-    }
-    function goBackToUpload() { resetForm(); }
-  </script>
+     <a id="payDirectLink" href="#" class="block max-w-sm mx-auto bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-xl transition">
+       Pay via Mobile App (GPay / PhonePe / Paytm)
+     </a>
+
+     <p class="text-xs text-slate-500">Payment verify hone ke baad print out machine se automatically bahar aa jayega.</p>
+   </div>
+
+ </div>
+
+ <script>
+   let selectedFilesList = [];
+   let currentBatchId = null;
+   let totalLoadedPages = 0;
+   let selectedPageNumbers = new Set();
+
+   function handleFileSelect(input) {
+     selectedFilesList = Array.from(input.files);
+     const display = document.getElementById('fileListDisplay');
+     display.innerHTML = selectedFilesList.map((f, i) => `• [${i+1}] ${f.name} (${(f.size/1024/1024).toFixed(2)} MB)`).join('<br>');
+   }
+
+   async function processUpload() {
+     if (selectedFilesList.length === 0) return alert('Pehle files select karein!');
+     const btn = document.getElementById('uploadBtn');
+     btn.innerText = 'Uploading and rendering pages...';
+     btn.disabled = true;
+
+     const fd = new FormData();
+     selectedFilesList.forEach(file => fd.append('files', file));
+
+     try {
+       const res = await fetch('/api/upload-multi', { method: 'POST', body: fd });
+       const data = await res.json();
+       if (!res.ok) throw new Error(data.error || 'Upload error');
+
+       currentBatchId = data.batchId;
+       totalLoadedPages = data.totalPages;
+
+       document.getElementById('uploadStep').classList.add('hidden');
+       document.getElementById('selectionStep').classList.remove('hidden');
+       document.getElementById('totalRenderedPages').innerText = totalLoadedPages;
+
+       await renderPdfToThumbnails(data.pdfUrl);
+     } catch (err) {
+       alert(err.message);
+       btn.innerText = 'Load & Render Visual Previews';
+       btn.disabled = false;
+     }
+   }
+
+   async function renderPdfToThumbnails(pdfUrl) {
+     const grid = document.getElementById('thumbnailGrid');
+     grid.innerHTML = '';
+     selectedPageNumbers.clear();
+
+     const loadingTask = pdfjsLib.getDocument(pdfUrl);
+     const pdf = await loadingTask.promise;
+
+     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+       selectedPageNumbers.add(pageNum); // Default all selected
+       const page = await pdf.getPage(pageNum);
+       const viewport = page.getViewport({ scale: 0.35 });
+
+       const card = document.createElement('div');
+       card.id = `page-card-${pageNum}`;
+       card.className = 'relative cursor-pointer border-2 border-indigo-500 rounded-xl overflow-hidden bg-white shadow transition transform active:scale-95 group';
+       card.onclick = () => togglePageSelection(pageNum);
+
+       const canvas = document.createElement('canvas');
+       const context = canvas.getContext('2d');
+       canvas.height = viewport.height;
+       canvas.width = viewport.width;
+       canvas.className = 'w-full h-auto object-contain';
+
+       await page.render({ canvasContext: context, viewport: viewport }).promise;
+
+       const badge = document.createElement('div');
+       badge.id = `badge-${pageNum}`;
+       badge.className = 'absolute top-2 right-2 bg-indigo-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow';
+       badge.innerHTML = '✓';
+
+       const label = document.createElement('div');
+       label.className = 'absolute bottom-0 inset-x-0 bg-black/70 text-center text-white text-[11px] py-0.5 font-mono';
+       label.innerText = `Page ${pageNum}`;
+
+       card.appendChild(canvas);
+       card.appendChild(badge);
+       card.appendChild(label);
+       grid.appendChild(card);
+     }
+     updateStats();
+   }
+
+   function togglePageSelection(pageNum) {
+     const card = document.getElementById(`page-card-${pageNum}`);
+     const badge = document.getElementById(`badge-${pageNum}`);
+
+     if (selectedPageNumbers.has(pageNum)) {
+       selectedPageNumbers.delete(pageNum);
+       card.classList.remove('border-indigo-500');
+       card.classList.add('border-transparent', 'opacity-40');
+       badge.className = 'absolute top-2 right-2 bg-slate-700 text-slate-400 rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold';
+       badge.innerHTML = '✕';
+     } else {
+       selectedPageNumbers.add(pageNum);
+       card.classList.add('border-indigo-500');
+       card.classList.remove('border-transparent', 'opacity-40');
+       badge.className = 'absolute top-2 right-2 bg-indigo-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow';
+       badge.innerHTML = '✓';
+     }
+     updateStats();
+   }
+
+   function selectAll(enable) {
+     for (let i = 1; i <= totalLoadedPages; i++) {
+       const isSelected = selectedPageNumbers.has(i);
+       if (enable && !isSelected) togglePageSelection(i);
+       if (!enable && isSelected) togglePageSelection(i);
+     }
+   }
+
+   function updateStats() {
+     document.getElementById('selectedCount').innerText = selectedPageNumbers.size;
+   }
+
+   async function submitOrder() {
+     if (selectedPageNumbers.size === 0) return alert('Kripya kam se kam 1 page select karein!');
+
+     const payload = {
+       batchId: currentBatchId,
+       color: document.getElementById('colorMode').checked,
+       selectedPages: Array.from(selectedPageNumbers).sort((a, b) => a - b)
+     };
+
+     try {
+       const res = await fetch('/api/order', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(payload)
+       });
+
+       const data = await res.json();
+       if (!res.ok) throw new Error(data.error || 'Order submission failed');
+
+       document.getElementById('selectionStep').classList.add('hidden');
+       document.getElementById('paymentStep').classList.remove('hidden');
+
+       document.getElementById('resOrderId').innerText = data.orderId;
+       document.getElementById('resPages').innerText = `${data.pagesCount} Page(s)`;
+       document.getElementById('resCost').innerText = `₹ ${data.cost.toFixed(2)}`;
+       document.getElementById('upiQr').src = data.upiQrCode;
+       document.getElementById('payDirectLink').href = data.upiString;
+     } catch (err) {
+       alert(err.message);
+     }
+   }
+ </script>
 </body>
 </html>
