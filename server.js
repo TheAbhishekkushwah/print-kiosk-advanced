@@ -22,11 +22,7 @@ const config = {
   DATA_DIR: './data',
   PORT: process.env.PORT || 3000,
   UPI_ID: process.env.UPI_ID || 'shopowner@upi',
-  SHOP_NAME: process.env.SHOP_NAME || 'SelfPrint Kiosk',
-  BW_PRICE: parseFloat(process.env.BW_PRICE || '2.0'),
-  COLOR_PRICE: parseFloat(process.env.COLOR_PRICE || '10.0'),
-  PROMO_CODE: 'TESTPRINT',
-  PROMO_DISCOUNT: '100' // Discount in ₹ (flat cut)
+  SHOP_NAME: process.env.SHOP_NAME || 'Smart Print Hub'
 };
 
 [config.UPLOAD_DIR, config.DATA_DIR, './public'].forEach(dir => {
@@ -50,12 +46,15 @@ db.serialize(() => {
       created_at DATETIME
     )
   `);
+
   db.run(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`);
-  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('bw_price', ?)`, [config.BW_PRICE]);
-  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('color_price', ?)`, [config.COLOR_PRICE]);
+  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('bw_price', ?)`, [process.env.BW_PRICE || '2.0']);
+  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('color_price', ?)`, [process.env.COLOR_PRICE || '10.0']);
   db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('upi_id', ?)`, [config.UPI_ID]);
-  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('promo_code', ?)`, [config.PROMO_CODE]);
-  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('promo_discount', ?)`, [config.PROMO_DISCOUNT]);
+  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('bw_printer', '')`);
+  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('color_printer', '')`);
+  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('promo_code', ?)`, [process.env.PROMO_CODE || 'TESTPRINT']);
+  db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES ('promo_discount', ?)`, [process.env.PROMO_DISCOUNT || '100']);
 });
 
 const storage = multer.diskStorage({
@@ -65,28 +64,52 @@ const storage = multer.diskStorage({
 
 const upload = multer({ storage, limits: { fileSize: 100 * 1024 * 1024 } });
 
-function triggerPrint(orderId) {
-  db.get('SELECT * FROM orders WHERE id = ?', [orderId], (err, row) => {
-    if (!row || row.print_status === 'COMPLETED') return;
-
+// Get System Installed Printers
+app.get('/api/system/printers', async (req, res) => {
+  try {
     if (process.platform === 'win32') {
-      ptp.print(row.filepath)
-        .then(() => {
-          db.run(`UPDATE orders SET print_status = 'COMPLETED' WHERE id = ?`, [orderId]);
-        })
-        .catch(() => {
-          db.run(`UPDATE orders SET print_status = 'FAILED' WHERE id = ?`, [orderId]);
-        });
+      const printers = await ptp.getPrinters();
+      res.json(printers.map(p => p.name || p));
     } else {
-      exec(`lp "${row.filepath}"`, (error) => {
-        const status = error ? 'FAILED' : 'COMPLETED';
-        db.run(`UPDATE orders SET print_status = ? WHERE id = ?`, [status, orderId]);
+      exec('lpstat -p | awk \'{print $2}\'', (err, stdout) => {
+        if (err) return res.json([]);
+        const list = stdout.split('\n').filter(Boolean);
+        res.json(list);
       });
     }
+  } catch (err) {
+    res.json([]);
+  }
+});
+
+// Printer Dispatcher with Routing
+function triggerPrint(orderId) {
+  db.get('SELECT * FROM orders WHERE id = ?', [orderId], (err, order) => {
+    if (!order || order.print_status === 'COMPLETED') return;
+
+    db.all('SELECT key, value FROM settings', (sErr, rows) => {
+      const settings = {};
+      rows.forEach(r => settings[r.key] = r.value);
+
+      const targetPrinter = order.color ? settings.color_printer : settings.bw_printer;
+      const options = targetPrinter ? { printer: targetPrinter } : {};
+
+      if (process.platform === 'win32') {
+        ptp.print(order.filepath, options)
+          .then(() => db.run(`UPDATE orders SET print_status = 'COMPLETED' WHERE id = ?`, [orderId]))
+          .catch(() => db.run(`UPDATE orders SET print_status = 'FAILED' WHERE id = ?`, [orderId]));
+      } else {
+        const cmd = targetPrinter ? `lp -d "${targetPrinter}" "${order.filepath}"` : `lp "${order.filepath}"`;
+        exec(cmd, (error) => {
+          const status = error ? 'FAILED' : 'COMPLETED';
+          db.run(`UPDATE orders SET print_status = ? WHERE id = ?`, [status, orderId]);
+        });
+      }
+    });
   });
 }
 
-// Upload & merge files
+// Multi-file upload & compilation
 app.post('/api/upload-multi', upload.array('files', 20), async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) return res.status(400).json({ error: 'No files uploaded' });
@@ -100,9 +123,9 @@ app.post('/api/upload-multi', upload.array('files', 20), async (req, res) => {
       if (ext === '.pdf') {
         const srcPdf = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
         const copiedPages = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
-        copiedPages.forEach((page) => mergedPdf.addPage(page));
+        copiedPages.forEach(p => mergedPdf.addPage(p));
       } else if (['.jpg', '.jpeg', '.png'].includes(ext)) {
-        let embeddedImage = ext === '.png' ? await mergedPdf.embedPng(fileBytes) : await mergedPdf.embedJpg(fileBytes);
+        const embeddedImage = ext === '.png' ? await mergedPdf.embedPng(fileBytes) : await mergedPdf.embedJpg(fileBytes);
         const imgDims = embeddedImage.scale(1);
         const page = mergedPdf.addPage([imgDims.width, imgDims.height]);
         page.drawImage(embeddedImage, { x: 0, y: 0, width: imgDims.width, height: imgDims.height });
@@ -131,7 +154,7 @@ app.get('/api/download/:filename', (req, res) => {
   else res.status(404).send('File not found');
 });
 
-// Create Order + Dynamic Promo Deduction
+// Final Order placement
 app.post('/api/order', async (req, res) => {
   const { batchId, color, selectedPages, paymentMethod, promoCode } = req.body;
   if (!selectedPages || selectedPages.length === 0) return res.status(400).json({ error: 'Select at least 1 page' });
@@ -143,7 +166,7 @@ app.post('/api/order', async (req, res) => {
 
     const indicesToExtract = selectedPages.map(p => p - 1);
     const copiedPages = await printDoc.copyPages(srcDoc, indicesToExtract);
-    copiedPages.forEach((page) => printDoc.addPage(page));
+    copiedPages.forEach(p => printDoc.addPage(p));
 
     const finalPrintPath = path.join(config.UPLOAD_DIR, `FINAL_${batchId}.pdf`);
     fs.writeFileSync(finalPrintPath, await printDoc.save());
@@ -169,10 +192,10 @@ app.post('/api/order', async (req, res) => {
       }
 
       let paymentStatus = 'PENDING';
+      let printStatus = 'WAITING';
+
       if (isPromoValid && finalCost === 0) {
         paymentStatus = 'PROMO_FREE';
-      } else if (paymentMethod === 'COUNTER') {
-        paymentStatus = 'PENDING'; // shopkeeper approves at counter
       }
 
       const upiString = `upi://pay?pa=${settings.upi_id}&pn=${encodeURIComponent(config.SHOP_NAME)}&am=${finalCost.toFixed(2)}&cu=INR&tn=Print-${batchId}`;
@@ -180,13 +203,10 @@ app.post('/api/order', async (req, res) => {
         db.run(
           `INSERT INTO orders (id, filepath, pages_count, color, cost, payment_method, payment_status, print_status, promo_applied, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [batchId, finalPrintPath, pagesCount, color ? 1 : 0, finalCost, paymentMethod || 'UPI', paymentStatus, 'WAITING', isPromoValid ? activePromo : null, new Date().toISOString()],
+          [batchId, finalPrintPath, pagesCount, color ? 1 : 0, finalCost, paymentMethod || 'UPI', paymentStatus, printStatus, isPromoValid ? activePromo : null, new Date().toISOString()],
           (dbErr) => {
             if (dbErr) return res.status(500).json({ error: dbErr.message });
-
-            if (isPromoValid && finalCost === 0) {
-              triggerPrint(batchId);
-            }
+            if (isPromoValid && finalCost === 0) triggerPrint(batchId);
 
             res.json({
               success: true,
@@ -209,46 +229,42 @@ app.post('/api/order', async (req, res) => {
   }
 });
 
-// Admin APIs for Settings & Order Management
+// Admin Settings & Approval
 app.get('/api/settings', (req, res) => {
   db.all('SELECT key, value FROM settings', (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
     const settings = {};
-    rows.forEach(r => settings[r.key] = r.value);
+    if (rows) rows.forEach(r => settings[r.key] = r.value);
     res.json(settings);
   });
 });
 
 app.post('/api/settings', (req, res) => {
-  const data = req.body;
   db.serialize(() => {
-    for (const [key, value] of Object.entries(data)) {
+    for (const [key, value] of Object.entries(req.body)) {
       db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [key, String(value)]);
     }
-    res.json({ success: true, message: 'Settings saved successfully' });
+    res.json({ success: true });
   });
 });
 
 app.post('/api/admin/orders/:id/approve', (req, res) => {
   const orderId = req.params.id;
-  db.run(`UPDATE orders SET payment_status = 'PAID_COUNTER', print_status = 'PRINTING' WHERE id = ?`, [orderId], (err) => {
+  db.run(`UPDATE orders SET payment_status = 'PAID', print_status = 'PRINTING' WHERE id = ?`, [orderId], (err) => {
     if (err) return res.status(500).json({ error: err.message });
     triggerPrint(orderId);
-    res.json({ success: true, message: `Order ${orderId} approved & sent to printer.` });
+    res.json({ success: true });
   });
 });
 
 app.post('/api/admin/orders/:id/deny', (req, res) => {
-  const orderId = req.params.id;
-  db.run(`UPDATE orders SET payment_status = 'DENIED', print_status = 'CANCELLED' WHERE id = ?`, [orderId], (err) => {
+  db.run(`UPDATE orders SET payment_status = 'DENIED', print_status = 'CANCELLED' WHERE id = ?`, [req.params.id], (err) => {
     if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true, message: `Order ${orderId} denied.` });
+    res.json({ success: true });
   });
 });
 
 app.get('/api/orders', (req, res) => {
   db.all('SELECT * FROM orders ORDER BY created_at DESC LIMIT 50', (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
     res.json(rows || []);
   });
 });
@@ -256,7 +272,7 @@ app.get('/api/orders', (req, res) => {
 app.get('/api/admin/stats', (req, res) => {
   const today = new Date().toISOString().split('T')[0];
   db.all(
-    `SELECT COUNT(*) as total, SUM(cost) as earnings FROM orders WHERE DATE(created_at) = ? AND payment_status IN ('PAID','PAID_COUNTER','PROMO_FREE')`,
+    `SELECT COUNT(*) as total, SUM(cost) as earnings FROM orders WHERE DATE(created_at) = ? AND payment_status IN ('PAID','PROMO_FREE')`,
     [today],
     (err, rows) => {
       if (err) return res.status(500).json({ error: err.message });
@@ -265,9 +281,8 @@ app.get('/api/admin/stats', (req, res) => {
   );
 });
 
-// Web admin page
 app.get('/admin', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
-app.listen(config.PORT, () => console.log(`🚀 Kiosk Backend running on http://localhost:${config.PORT}`));
+app.listen(config.PORT, () => console.log(`🚀 Smart Print Server running on http://localhost:${config.PORT}`));

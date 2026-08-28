@@ -3,7 +3,7 @@
 <head>
  <meta charset="UTF-8" />
  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
- <title>Print Kiosk</title>
+ <title>Smart Self-Print Hub</title>
  <script src="https://cdn.tailwindcss.com"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
  <script>
@@ -11,34 +11,35 @@
  </script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-8">
- <div class="max-w-4xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+ <div class="max-w-4xl mx-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl">
 
    <header class="text-center mb-6 pb-4 border-b border-slate-800">
-     <h1 class="text-2xl font-bold tracking-tight text-indigo-400">🖨️ Instant Print Kiosk</h1>
-     <p class="text-xs text-slate-400 mt-1">Multi-Document Upload & Visual Page Selector</p>
+     <div class="inline-flex p-3 bg-indigo-600/20 text-indigo-400 rounded-2xl mb-2 text-2xl">🖨️</div>
+     <h1 class="text-2xl font-bold tracking-tight text-white">Smart QR Print Hub</h1>
+     <p class="text-xs text-slate-400 mt-1">Direct upload, visual page selection & instant UPI / counter print</p>
    </header>
 
    <!-- STEP 1: UPLOAD -->
    <div id="uploadStep" class="space-y-4">
      <div class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-500 rounded-2xl p-8 text-center bg-slate-800/40 cursor-pointer transition" onclick="document.getElementById('multiFileInput').click()">
        <input type="file" id="multiFileInput" accept=".pdf,.jpg,.jpeg,.png" multiple class="hidden" onchange="handleFileSelect(this)">
-       <span class="text-4xl block mb-2">📁</span>
-       <span class="text-sm font-semibold text-slate-200 block">Select Multiple PDFs or Images</span>
-       <span class="text-xs text-slate-500 mt-1 block">JPG, PNG, PDF up to 100MB</span>
+       <span class="text-5xl block mb-2">📄</span>
+       <span class="text-sm font-semibold text-slate-200 block">Tap to select PDF or Images</span>
+       <span class="text-xs text-slate-500 mt-1 block">Supports multiple files (Max 100MB)</span>
      </div>
      <div id="fileListDisplay" class="text-xs text-slate-400 font-mono space-y-1"></div>
-     <button onclick="processUpload()" id="uploadBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-indigo-600/20">
-       Load & Render Visual Thumbnails
+     <button onclick="processUpload()" id="uploadBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3.5 rounded-xl transition shadow-lg shadow-indigo-600/20">
+       Load & Preview Pages
      </button>
    </div>
 
-   <!-- STEP 2: VISUAL SELECTOR -->
+   <!-- STEP 2: VISUAL PAGE SELECTOR -->
    <div id="selectionStep" class="hidden space-y-6">
      <div class="flex items-center justify-between bg-slate-800/60 p-4 rounded-xl border border-slate-700">
        <span class="text-sm text-slate-300">Selected: <b id="selectedCount" class="text-indigo-400 text-base">0</b> pages</span>
        <div class="flex gap-2">
-         <button onclick="selectAll(true)" class="px-3 py-1 bg-slate-700 text-xs rounded-lg">Select All</button>
-         <button onclick="selectAll(false)" class="px-3 py-1 bg-slate-700 text-xs rounded-lg">Clear</button>
+         <button onclick="selectAll(true)" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 text-xs rounded-lg">Select All</button>
+         <button onclick="selectAll(false)" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 text-xs rounded-lg">Clear All</button>
        </div>
      </div>
 
@@ -46,36 +47,34 @@
 
      <div class="space-y-3 bg-slate-800/40 p-4 rounded-xl border border-slate-800">
        <div class="flex items-center justify-between">
-         <span class="text-sm font-medium">Print in Color</span>
+         <span class="text-sm font-medium">Color Print</span>
          <input type="checkbox" id="colorMode" class="w-4 h-4 accent-indigo-600">
        </div>
-
        <div class="flex items-center justify-between border-t border-slate-800 pt-3">
-         <span class="text-sm font-medium">Payment Option</span>
+         <span class="text-sm font-medium">Payment Method</span>
          <select id="paymentMethod" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 focus:outline-none">
            <option value="UPI">Direct UPI QR</option>
-           <option value="COUNTER">Pay at Counter (Cash/Card)</option>
+           <option value="COUNTER">Pay at Shop Counter (Cash)</option>
          </select>
        </div>
-
        <div class="flex gap-2 border-t border-slate-800 pt-3">
          <input type="text" id="promoInput" placeholder="Promo / Discount Code" class="flex-1 bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-2 uppercase tracking-wider focus:outline-none focus:border-indigo-500">
        </div>
      </div>
 
      <button onclick="submitOrder()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3.5 rounded-xl transition shadow-lg shadow-emerald-600/20">
-       Confirm & Submit Print Job
+       Confirm & Send Print Order
      </button>
    </div>
 
-   <!-- STEP 3: PAYMENT / STATUS -->
+   <!-- STEP 3: PAYMENT / QUEUE STATUS -->
    <div id="paymentStep" class="hidden text-center space-y-4">
      <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700 max-w-sm mx-auto text-left text-sm space-y-1.5">
-       <div class="flex justify-between"><span class="text-slate-400">Order Token:</span><span id="resOrderId" class="font-mono font-bold text-indigo-400"></span></div>
-       <div class="flex justify-between"><span class="text-slate-400">Pages:</span><span id="resPages" class="font-bold"></span></div>
-       <div class="flex justify-between"><span class="text-slate-400">Total Price:</span><span id="resRawCost" class="text-slate-300"></span></div>
-       <div id="discountRow" class="flex justify-between text-emerald-400 hidden"><span class="text-xs">Promo Discount:</span><span id="resDiscount"></span></div>
-       <div class="flex justify-between border-t border-slate-700 pt-1 font-semibold text-base"><span>Final Payable:</span><span id="resCost" class="text-emerald-400 font-bold"></span></div>
+       <div class="flex justify-between"><span class="text-slate-400">Order ID:</span><span id="resOrderId" class="font-mono font-bold text-indigo-400"></span></div>
+       <div class="flex justify-between"><span class="text-slate-400">Selected Pages:</span><span id="resPages" class="font-bold"></span></div>
+       <div class="flex justify-between"><span class="text-slate-400">Gross Price:</span><span id="resRawCost" class="text-slate-300"></span></div>
+       <div id="discountRow" class="flex justify-between text-emerald-400"><span class="text-xs">Discount:</span><span id="resDiscount"></span></div>
+       <div class="flex justify-between border-t border-slate-700 pt-1 font-semibold text-base"><span>Net Total:</span><span id="resCost" class="text-emerald-400 font-bold"></span></div>
      </div>
 
      <div id="upiContainer" class="space-y-4">
@@ -89,14 +88,14 @@
 
      <div id="counterContainer" class="hidden bg-amber-500/10 border border-amber-500/30 p-5 rounded-2xl max-w-sm mx-auto space-y-2">
        <span class="text-3xl block">⏳</span>
-       <h3 class="font-bold text-amber-400 text-base">Order Sent to Shopkeeper Counter</h3>
-       <p class="text-xs text-slate-300">Counter par token <b><span id="counterOrderId"></span></b> batayein. Payment approve hote hi print shuru ho jayega.</p>
+       <h3 class="font-bold text-amber-400 text-base">Order Sent to Shop Counter</h3>
+       <p class="text-xs text-slate-300">Counter par Token <b><span id="counterOrderId"></span></b> batayein. Payment hone par print automatically nikal jayega.</p>
      </div>
 
      <div id="promoContainer" class="hidden bg-emerald-500/10 border border-emerald-500/30 p-5 rounded-2xl max-w-sm mx-auto space-y-2">
        <span class="text-3xl block">🎉</span>
-       <h3 class="font-bold text-emerald-400 text-base">100% Free / Test Order!</h3>
-       <p class="text-xs text-slate-300">Document automatically printer ko command de chuka hai.</p>
+       <h3 class="font-bold text-emerald-400 text-base">Free / Test Order Executed!</h3>
+       <p class="text-xs text-slate-300">Job directly printer dispatch queue mein chala gaya hai.</p>
      </div>
    </div>
 
@@ -116,7 +115,7 @@
    async function processUpload() {
      if (!selectedFilesList.length) return alert('Select files first');
      const btn = document.getElementById('uploadBtn');
-     btn.innerText = 'Processing...';
+     btn.innerText = 'Rendering pages...';
      btn.disabled = true;
 
      const fd = new FormData();
@@ -135,7 +134,7 @@
        await renderPdfToThumbnails(data.pdfUrl);
      } catch (err) {
        alert(err.message);
-       btn.innerText = 'Load & Render Visual Thumbnails';
+       btn.innerText = 'Load & Preview Pages';
        btn.disabled = false;
      }
    }
