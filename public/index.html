@@ -4,98 +4,135 @@
  <meta charset="UTF-8" />
  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
  <title>Smart Self-Print Hub</title>
+ <link rel="preconnect" href="https://fonts.googleapis.com">
+ <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
  <script src="https://cdn.tailwindcss.com"></script>
  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
  <script>
    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  </script>
+ <style>
+   body { font-family: 'Plus Jakarta Sans', sans-serif; }
+ </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-8">
- <div class="max-w-4xl mx-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl">
+<body class="bg-[#F8FAFC] text-slate-900 min-h-screen flex items-center justify-center p-4">
 
-   <header class="text-center mb-6 pb-4 border-b border-slate-800">
-     <div class="inline-flex p-3 bg-indigo-600/20 text-indigo-400 rounded-2xl mb-2 text-2xl">🖨️</div>
-     <h1 class="text-2xl font-bold tracking-tight text-white">Smart QR Print Hub</h1>
-     <p class="text-xs text-slate-400 mt-1">Direct upload, visual page selection & instant UPI / counter print</p>
+ <div class="w-full max-w-md bg-white border border-slate-200/80 rounded-2xl shadow-sm p-6 sm:p-8">
+   
+   <!-- HEADER -->
+   <header class="text-center mb-6">
+     <div class="w-12 h-12 mx-auto mb-3 rounded-xl bg-slate-100 flex items-center justify-center text-slate-800 border border-slate-200">
+       <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 stroke-[1.75]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+         <polyline points="6 9 6 2 18 2 18 9"></polyline>
+         <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+         <rect x="6" y="14" width="12" height="8"></rect>
+       </svg>
+     </div>
+     <h1 class="text-xl font-bold tracking-tight text-slate-900">Smart QR Print Hub</h1>
+     <p class="text-xs text-slate-500 mt-1 font-normal">Direct upload, visual page selection & instant UPI print</p>
    </header>
 
    <!-- STEP 1: UPLOAD -->
    <div id="uploadStep" class="space-y-4">
-     <div class="border-2 border-dashed border-indigo-500/40 hover:border-indigo-500 rounded-2xl p-8 text-center bg-slate-800/40 cursor-pointer transition" onclick="document.getElementById('multiFileInput').click()">
+     <div 
+       onclick="document.getElementById('multiFileInput').click()"
+       class="border border-dashed border-slate-300 hover:border-slate-400 bg-slate-50/60 hover:bg-slate-50 transition rounded-xl p-8 text-center cursor-pointer flex flex-col items-center justify-center group"
+     >
        <input type="file" id="multiFileInput" accept=".pdf,.jpg,.jpeg,.png" multiple class="hidden" onchange="handleFileSelect(this)">
-       <span class="text-5xl block mb-2">📄</span>
-       <span class="text-sm font-semibold text-slate-200 block">Tap to select PDF or Images</span>
-       <span class="text-xs text-slate-500 mt-1 block">Supports multiple files (Max 100MB)</span>
+       
+       <div class="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center mb-3 text-slate-600 group-hover:scale-105 transition-transform">
+         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 stroke-[1.75]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+           <polyline points="17 8 12 3 7 8"></polyline>
+           <line x1="12" y1="3" x2="12" y2="15"></line>
+         </svg>
+       </div>
+
+       <span class="text-sm font-semibold text-slate-800">Tap to select PDF or Images</span>
+       <span class="text-xs text-slate-400 mt-1">Supports multiple files (Max 100MB)</span>
      </div>
-     <div id="fileListDisplay" class="text-xs text-slate-400 font-mono space-y-1"></div>
-     <button onclick="processUpload()" id="uploadBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3.5 rounded-xl transition shadow-lg shadow-indigo-600/20">
+
+     <div id="fileListDisplay" class="text-xs text-slate-600 space-y-1 max-h-24 overflow-y-auto px-1 font-mono"></div>
+
+     <button 
+       onclick="processUpload()" 
+       id="uploadBtn" 
+       class="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium py-3 rounded-xl transition text-sm flex items-center justify-center gap-2"
+     >
        Load & Preview Pages
      </button>
    </div>
 
    <!-- STEP 2: VISUAL PAGE SELECTOR -->
-   <div id="selectionStep" class="hidden space-y-6">
-     <div class="flex items-center justify-between bg-slate-800/60 p-4 rounded-xl border border-slate-700">
-       <span class="text-sm text-slate-300">Selected: <b id="selectedCount" class="text-indigo-400 text-base">0</b> pages</span>
+   <div id="selectionStep" class="hidden space-y-5">
+     <div class="flex items-center justify-between pb-3 border-b border-slate-100 text-xs">
+       <span class="text-slate-600">Selected: <b id="selectedCount" class="text-slate-900 font-bold">0</b> pages</span>
        <div class="flex gap-2">
-         <button onclick="selectAll(true)" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 text-xs rounded-lg">Select All</button>
-         <button onclick="selectAll(false)" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 text-xs rounded-lg">Clear All</button>
+         <button onclick="selectAll(true)" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium transition">All</button>
+         <button onclick="selectAll(false)" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium transition">Clear</button>
        </div>
      </div>
 
-     <div id="thumbnailGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[50vh] overflow-y-auto p-2 bg-slate-950/60 rounded-xl border border-slate-800"></div>
+     <div id="thumbnailGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[42vh] overflow-y-auto p-1"></div>
 
-     <div class="space-y-3 bg-slate-800/40 p-4 rounded-xl border border-slate-800">
+     <div class="space-y-3 bg-slate-50 border border-slate-200/60 p-3.5 rounded-xl text-xs">
        <div class="flex items-center justify-between">
-         <span class="text-sm font-medium">Color Print</span>
-         <input type="checkbox" id="colorMode" class="w-4 h-4 accent-indigo-600">
+         <span class="font-medium text-slate-700">Color Print</span>
+         <input type="checkbox" id="colorMode" class="w-4 h-4 accent-slate-900 rounded">
        </div>
-       <div class="flex items-center justify-between border-t border-slate-800 pt-3">
-         <span class="text-sm font-medium">Payment Method</span>
-         <select id="paymentMethod" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 focus:outline-none">
+       <div class="flex items-center justify-between pt-2 border-t border-slate-200/60">
+         <span class="font-medium text-slate-700">Payment</span>
+         <select id="paymentMethod" class="bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1 focus:outline-none focus:border-slate-500 font-medium">
            <option value="UPI">Direct UPI QR</option>
-           <option value="COUNTER">Pay at Shop Counter (Cash)</option>
+           <option value="COUNTER">Cash at Counter</option>
          </select>
        </div>
-       <div class="flex gap-2 border-t border-slate-800 pt-3">
-         <input type="text" id="promoInput" placeholder="Promo / Discount Code" class="flex-1 bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-2 uppercase tracking-wider focus:outline-none focus:border-indigo-500">
+       <div class="pt-2 border-t border-slate-200/60">
+         <input type="text" id="promoInput" placeholder="Promo Code (Optional)" class="w-full bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5 uppercase font-medium focus:outline-none focus:border-slate-500 placeholder:text-slate-400">
        </div>
      </div>
 
-     <button onclick="submitOrder()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3.5 rounded-xl transition shadow-lg shadow-emerald-600/20">
-       Confirm & Send Print Order
+     <button 
+       onclick="submitOrder()" 
+       class="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium py-3 rounded-xl transition text-sm"
+     >
+       Confirm & Print Order
      </button>
    </div>
 
    <!-- STEP 3: PAYMENT / QUEUE STATUS -->
    <div id="paymentStep" class="hidden text-center space-y-4">
-     <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700 max-w-sm mx-auto text-left text-sm space-y-1.5">
-       <div class="flex justify-between"><span class="text-slate-400">Order ID:</span><span id="resOrderId" class="font-mono font-bold text-indigo-400"></span></div>
-       <div class="flex justify-between"><span class="text-slate-400">Selected Pages:</span><span id="resPages" class="font-bold"></span></div>
-       <div class="flex justify-between"><span class="text-slate-400">Gross Price:</span><span id="resRawCost" class="text-slate-300"></span></div>
-       <div id="discountRow" class="flex justify-between text-emerald-400"><span class="text-xs">Discount:</span><span id="resDiscount"></span></div>
-       <div class="flex justify-between border-t border-slate-700 pt-1 font-semibold text-base"><span>Net Total:</span><span id="resCost" class="text-emerald-400 font-bold"></span></div>
+     <div class="bg-slate-50 border border-slate-200/70 p-4 rounded-xl text-left text-xs space-y-2">
+       <div class="flex justify-between"><span class="text-slate-500">Order Token:</span><span id="resOrderId" class="font-mono font-bold text-slate-900"></span></div>
+       <div class="flex justify-between"><span class="text-slate-500">Selected Pages:</span><span id="resPages" class="font-semibold text-slate-900"></span></div>
+       <div class="flex justify-between"><span class="text-slate-500">Subtotal:</span><span id="resRawCost" class="text-slate-700"></span></div>
+       <div id="discountRow" class="flex justify-between text-emerald-600 font-semibold"><span class="text-xs">Discount:</span><span id="resDiscount"></span></div>
+       <div class="flex justify-between border-t border-slate-200 pt-2 font-bold text-sm text-slate-900"><span>Total Payable:</span><span id="resCost" class="text-slate-900"></span></div>
      </div>
 
-     <div id="upiContainer" class="space-y-4">
-       <div class="bg-white p-3 rounded-2xl inline-block shadow-2xl">
-         <img id="upiQr" class="w-48 h-48 mx-auto" alt="UPI QR" />
+     <!-- UPI QR Box -->
+     <div id="upiContainer" class="space-y-3">
+       <div class="bg-white p-3.5 rounded-xl border border-slate-200 inline-block shadow-sm">
+         <img id="upiQr" class="w-44 h-44 mx-auto" alt="UPI QR" />
        </div>
-       <a id="payDirectLink" href="#" class="block max-w-sm mx-auto bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-xl text-sm transition">
-         Open UPI Payment App
+       <p class="text-[11px] text-slate-400">Scan QR using any UPI app to start printing</p>
+       <a id="payDirectLink" href="#" class="block w-full bg-slate-900 hover:bg-slate-800 text-white font-medium py-2.5 rounded-xl text-xs transition">
+         Pay via UPI App
        </a>
      </div>
 
-     <div id="counterContainer" class="hidden bg-amber-500/10 border border-amber-500/30 p-5 rounded-2xl max-w-sm mx-auto space-y-2">
-       <span class="text-3xl block">⏳</span>
-       <h3 class="font-bold text-amber-400 text-base">Order Sent to Shop Counter</h3>
-       <p class="text-xs text-slate-300">Counter par Token <b><span id="counterOrderId"></span></b> batayein. Payment hone par print automatically nikal jayega.</p>
+     <!-- Counter Notification Box -->
+     <div id="counterContainer" class="hidden bg-slate-50 border border-slate-200 p-5 rounded-xl text-center space-y-1">
+       <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Counter Token</div>
+       <div id="counterOrderId" class="text-2xl font-bold font-mono text-slate-900"></div>
+       <p class="text-xs text-slate-500 pt-2">Payment hone ke baad automatic print generate ho jayega.</p>
      </div>
 
-     <div id="promoContainer" class="hidden bg-emerald-500/10 border border-emerald-500/30 p-5 rounded-2xl max-w-sm mx-auto space-y-2">
-       <span class="text-3xl block">🎉</span>
-       <h3 class="font-bold text-emerald-400 text-base">Free / Test Order Executed!</h3>
-       <p class="text-xs text-slate-300">Job directly printer dispatch queue mein chala gaya hai.</p>
+     <!-- Promo 100% Box -->
+     <div id="promoContainer" class="hidden bg-emerald-50 border border-emerald-200/60 p-4 rounded-xl text-center space-y-1">
+       <div class="text-sm font-semibold text-emerald-800">Print Dispatched</div>
+       <p class="text-xs text-emerald-600">Promo code verify ho gaya hai. File queue me send kar di gayi hai.</p>
      </div>
    </div>
 
@@ -153,7 +190,7 @@
 
        const card = document.createElement('div');
        card.id = `page-card-${pageNum}`;
-       card.className = 'relative cursor-pointer border-2 border-indigo-500 rounded-xl overflow-hidden bg-white shadow group';
+       card.className = 'relative cursor-pointer border-2 border-slate-900 rounded-lg overflow-hidden bg-white shadow-sm transition';
        card.onclick = () => togglePageSelection(pageNum);
 
        const canvas = document.createElement('canvas');
@@ -164,7 +201,7 @@
 
        const badge = document.createElement('div');
        badge.id = `badge-${pageNum}`;
-       badge.className = 'absolute top-1.5 right-1.5 bg-indigo-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow';
+       badge.className = 'absolute top-1 right-1 bg-slate-900 text-white rounded-full w-4 h-4 flex items-center justify-center text-[9px] font-bold';
        badge.innerHTML = '✓';
 
        card.appendChild(canvas);
@@ -179,15 +216,13 @@
      const badge = document.getElementById(`badge-${pageNum}`);
      if (selectedPageNumbers.has(pageNum)) {
        selectedPageNumbers.delete(pageNum);
-       card.classList.remove('border-indigo-500');
-       card.classList.add('border-transparent', 'opacity-30');
-       badge.className = 'absolute top-1.5 right-1.5 bg-slate-700 text-slate-400 rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold';
+       card.className = 'relative cursor-pointer border border-slate-200 rounded-lg overflow-hidden bg-slate-50 opacity-40 transition';
+       badge.className = 'absolute top-1 right-1 bg-slate-200 text-slate-500 rounded-full w-4 h-4 flex items-center justify-center text-[9px] font-bold';
        badge.innerHTML = '✕';
      } else {
        selectedPageNumbers.add(pageNum);
-       card.classList.add('border-indigo-500');
-       card.classList.remove('border-transparent', 'opacity-30');
-       badge.className = 'absolute top-1.5 right-1.5 bg-indigo-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow';
+       card.className = 'relative cursor-pointer border-2 border-slate-900 rounded-lg overflow-hidden bg-white shadow-sm transition';
+       badge.className = 'absolute top-1 right-1 bg-slate-900 text-white rounded-full w-4 h-4 flex items-center justify-center text-[9px] font-bold';
        badge.innerHTML = '✓';
      }
      updateStats();
